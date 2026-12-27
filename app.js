@@ -711,8 +711,6 @@ function summary() {
 }
 
 // ───────── Démarrage
-render();
-sync();
 setInterval(() => { if (!session && !learn && !game && !gram) sync(); }, 120000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !session && !learn && !game && !gram) sync(); });
 window.addEventListener('online', () => sync(true));
