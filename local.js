@@ -35,6 +35,11 @@ function streak() {
   return n;
 }
 
+/** L'historique de la tendance vient du journal ; il ne garde pas les réponses justes : la réussite n'y compte pas. */
+dayFigures = () => Object.fromEntries(Object.entries(S.log).map(([k, d]) => [k, { words: d.done, correct: NaN, decks: new Set(Object.keys(d.by)) }]));
+/** Ici, chacun garde le compagnon choisi dans les réglages. */
+prefix = () => ({ sigrid: 'sigrid', bjorn: 'bjorn', astrid: 'astrid' }[S.meta.companion] || 'leif');
+
 // ───────── Listes
 function newDeck(name, emoji, cards, folder) {
   const d = { id: uid(), name: name.trim() || 'Ma liste', emoji: (emoji || '').trim(), folder: folder || '', order: S.decks.length,
