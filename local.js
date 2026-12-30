@@ -356,8 +356,9 @@ function createDeck() {
 function editView() {
   const d = deckOf(view.id); if (!d) return '';
   return `${back({ name: 'deck', id: d.id }, 'Liste')}<h1>Modifier la liste</h1>
-    <div class="row"><input class="l-in l-emoji" aria-label="Emoji" placeholder="📘" value="${esc(d.emoji)}" onchange="setDeck('emoji',this.value.trim().slice(0,8))">
+    <div class="row"><button class="card l-emoji" aria-label="Changer l'icône" onclick="const p=document.getElementById('l-icons');p.hidden=!p.hidden">${listIcon(d.emoji)}</button>
       <input class="l-in grow" aria-label="Nom de la liste" value="${esc(d.name)}" onchange="setDeck('name',this.value.trim()||'Ma liste')"></div>
+    <div class="card l-icons" id="l-icons" hidden>${ICON_KEYS.filter(k => k !== '📁').map(k => `<button aria-label="Icône ${k}" onclick="setDeck('emoji','${k}');render()">${listIcon(k)}</button>`).join('')}</div>
     <div class="l-tools"><button class="card" onclick="go({name:'word',deck:'${d.id}'})"><span>＋</span>Un mot</button><button class="card" onclick="go({name:'new',id:'${d.id}'})"><span>≡</span>Plusieurs mots</button></div>
     ${d.cards.length ? `<h2>${plural(d.cards.length, 'mot', 'mots')}</h2><div class="card words">${d.cards.map(c => `<button class="w l-w" onclick="go({name:'word',deck:'${d.id}',id:'${c.id}'})"><span class="grow"><span class="no">${esc(c.no)}</span><br><span class="muted small">${esc(c.fr)}</span></span><span class="chev">›</span></button>`).join('')}</div>` : ''}
     <button class="ghost l-del" onclick="removeDeck('${d.id}')">Supprimer la liste</button>`;

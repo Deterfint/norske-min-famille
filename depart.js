@@ -1,7 +1,7 @@
 // Liste de départ, la même que dans l'app Mac.
 const STARTER = {
 "name": "Norsk – det grunnleggende",
-"emoji": "🇳🇴",
+"emoji": "",
 "cards": [
 {
 "no": "hei",
