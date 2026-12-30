@@ -67,7 +67,8 @@ async function openFile(name, code = CODE) {
 /** Range les listes de la famille dans l'app. Venant d'une copie plus ancienne : les listes remplacées s'en vont,
  *  la progression suit chaque mot dans sa nouvelle liste ; les mots et les listes ajoutés sur l'appareil restent. */
 function applyFamily() {
-  if (!family || S.family === FAMILY || session || learn || game || gram) return;
+  if (S.family === FAMILY) return flatten();
+  if (!family || session || learn || game || gram) return;
   const add = l => l.forEach(d => { if (!S.decks.some(x => x.name === d.name && x.folder === (d.folder || ''))) newDeck(d.name, d.emoji, d.cards, d.folder); });
   if (!S.family) add(family.decks);
   else {
@@ -87,8 +88,19 @@ function applyFamily() {
     S.decks.forEach((d, i) => { d.order = i; });
     toast('Nouvelles listes par thèmes : ta progression a suivi');
   }
-  S.family = FAMILY; S.started = true; saveState();
+  S.family = FAMILY; S.started = true; flatten(); saveState();
 }
+const ICONS = { 'Verbes (1)': '🚀', 'Verbes (2)': '⚡️', 'Verbes (3)': '🔥', 'Verbes (4)': '💪', 'Adverbes': '🎯', 'Adjectifs': '✨', 'Lieux géographiques': '🗺️' };
+/** Les listes par thèmes ne sont plus dans un dossier « Skapago » : même niveau que les autres.
+ *  (Une copie plus ancienne garde le sien jusqu'à sa mise à jour, qui s'en sert pour reconnaître ses listes.) */
+function flatten() {
+  const l = S.family === FAMILY ? S.decks.filter(d => d.folder === 'Skapago') : [];
+  l.forEach(d => { d.folder = ''; });
+  const icons = S.family === FAMILY && !S.icons;   // une seule fois : ensuite, chacun choisit
+  if (icons) { S.decks.forEach(d => { if (!d.emoji && ICONS[d.name]) d.emoji = ICONS[d.name]; }); S.icons = 1; }
+  if (l.length || icons) saveState();
+}
+flatten();
 /** Les sons d'une ancienne copie ne servent plus : libère la place sur l'appareil. */
 async function dropOldPacks() {
   const cache = await caches.open(VOICES);
@@ -240,7 +252,7 @@ async function readFiles(input) {
       if (cards.length) added.push(newDeck(f.name.replace(/\.[^.]+$/, ''), '', cards)); else failed++;
     }
   }
-  if (added.length) saveState();
+  if (added.length) { flatten(); saveState(); }
   toast(added.length ? `${plural(added.length, 'liste ajoutée', 'listes ajoutées')}${failed ? `, ${plural(failed, 'fichier non reconnu', 'fichiers non reconnus')}` : ''}` : 'Fichier non reconnu');
   if (added.length) { showAll = true; go(added.length === 1 ? { name: 'deck', id: added[0].id } : { name: 'home' }); }
 }
