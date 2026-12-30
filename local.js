@@ -51,11 +51,11 @@ const deckOf = id => S.decks.find(d => d.id === id);
 if (!S.started && !CODE) { newDeck(STARTER.name, STARTER.emoji, STARTER.cards); S.started = true; saveState(); }
 
 // ───────── Listes et sons de la famille : fichiers chiffrés, copie figée (preparer-donnees.sh)
-const VOICES = 'nmf-voices';
-let packsOf = new Map(), packSize = 0, familyMsg = '';
+const VOICES = 'nmf-voices', DATA = 'donnees/v2/', FAMILY = 2;   // version de la copie (S.family : celle déjà rangée dans l'app)
+let packsOf = new Map(), packSize = 0, familyMsg = '', family = null;
 const packs = new Map();    // paquets ouverts : n → { table, bytes }
 async function openFile(name, code = CODE) {
-  const cache = await caches.open(VOICES), path = 'donnees/' + name;
+  const cache = await caches.open(VOICES), path = DATA + name;
   let r = await cache.match(path);
   if (!r) { r = await fetch(path); if (!r.ok) throw new Error('réseau'); await cache.put(path, r.clone()); }
   const b = new Uint8Array(await r.arrayBuffer());
@@ -64,13 +64,43 @@ async function openFile(name, code = CODE) {
   try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12))); }
   catch (e) { await cache.delete(path); throw new Error('code'); }
 }
+/** Range les listes de la famille dans l'app. Venant d'une copie plus ancienne : les listes remplacées s'en vont,
+ *  la progression suit chaque mot dans sa nouvelle liste ; les mots et les listes ajoutés sur l'appareil restent. */
+function applyFamily() {
+  if (!family || S.family === FAMILY || session || learn || game || gram) return;
+  const add = l => l.forEach(d => { if (!S.decks.some(x => x.name === d.name && x.folder === (d.folder || ''))) newDeck(d.name, d.emoji, d.cards, d.folder); });
+  if (!S.family) add(family.decks);
+  else {
+    const names = new Set(family.old), key = c => c.no + '\t' + c.fr, known = c => key(c) in family.from;
+    const gone = S.decks.filter(d => names.has(d.name) || d.folder === 'Skapago' && d.cards.filter(known).length * 2 > d.cards.length);
+    add(family.decks.filter(d => d.folder));
+    for (const d of gone) for (const c of d.cards.filter(known)) {
+      const p = S.prog[c.id], to = family.from[key(c)]; delete S.prog[c.id];
+      if (!p || !p.reviews || !to) continue;
+      const f = family.decks[to[0]], w = f.cards[to[1]];
+      const deck = S.decks.find(x => x.name === f.name && x.folder === (f.folder || '') && !gone.includes(x)), card = deck && deck.cards.find(x => x.no === w.no);
+      if (card && p.reviews > ((S.prog[card.id] || {}).reviews || 0)) S.prog[card.id] = { ...p, deck: deck.id };
+    }
+    for (const d of gone) { d.cards = d.cards.filter(c => !known(c)); delete S.learn[d.id]; }
+    if (gone.length) delete S.learn.all;
+    S.decks = S.decks.filter(d => !gone.includes(d) || d.cards.length);
+    S.decks.forEach((d, i) => { d.order = i; });
+    toast('Nouvelles listes par thèmes : ta progression a suivi');
+  }
+  S.family = FAMILY; S.started = true; saveState();
+}
+/** Les sons d'une ancienne copie ne servent plus : libère la place sur l'appareil. */
+async function dropOldPacks() {
+  const cache = await caches.open(VOICES);
+  for (const r of await cache.keys()) if (!r.url.includes(DATA)) await cache.delete(r);
+}
 async function loadFamily() {
   if (!CODE || packsOf.size) return;
   try {
     const j = JSON.parse(new TextDecoder().decode(await openFile('listes.bin')));
     j.packs.forEach((keys, n) => keys.forEach(k => packsOf.has(k) ? packsOf.get(k).push(n) : packsOf.set(k, [n])));
     packSize = j.size; voiceSet = new Set(packsOf.keys()); familyMsg = '';
-    if (!S.family) { j.decks.forEach(d => newDeck(d.name, d.emoji, d.cards, d.folder)); S.family = S.started = true; saveState(); }
+    family = j; applyFamily(); dropOldPacks();
   } catch (e) { familyMsg = e.message === 'code' ? 'Ce lien n\'ouvre pas les listes de la famille : redemande-le.' : 'Les listes et les sons arriveront dès que tu seras en ligne.'; }
   if (!session && !learn && !game && !gram && !['new', 'word', 'edit'].includes(view.name)) render();
 }
@@ -231,8 +261,8 @@ function restore(j) {
   n.log = {};
   for (const [k, d] of Object.entries(obj(s.log))) if (/^\d{4}-\d\d-\d\d$/.test(k)) n.log[k] = { done: num(obj(d).done, 0), acts: num(obj(d).acts, 0), by: Object.fromEntries(Object.entries(obj(obj(d).by)).filter(([i, v]) => ID.test(i) && Number.isFinite(v))) };
   n.meta = { goal: Math.min(200, Math.max(5, num(m.goal, 20))), companion: str(m.companion) || 'illustration', theme: THEMES[m.theme] ? m.theme : 'lofoten' };
-  n.started = true; n.family = !!s.family || !!S.family; n.saved = dayKey();
-  S = n; refreshMeta(); saveState(); toast('Sauvegarde reprise'); go({ name: 'home' });
+  n.started = true; n.family = s.family === FAMILY ? FAMILY : s.family ? true : S.family; n.saved = dayKey();
+  S = n; refreshMeta(); saveState(); toast('Sauvegarde reprise'); applyFamily(); go({ name: 'home' });
 }
 
 // ───────── Pages : accueil et listes de base, sans ce qui parlait du Mac
