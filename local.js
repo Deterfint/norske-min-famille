@@ -68,7 +68,7 @@ async function openFile(name, code = CODE) {
  *  la progression suit chaque mot dans sa nouvelle liste ; les mots et les listes ajoutés sur l'appareil restent. */
 function applyFamily() {
   if (S.family === FAMILY) return flatten();
-  if (!family || session || learn || game || gram) return;
+  if (!family || busy()) return;
   const add = l => l.forEach(d => { if (!S.decks.some(x => x.name === d.name && x.folder === (d.folder || ''))) newDeck(d.name, d.emoji, d.cards, d.folder); });
   if (!S.family) add(family.decks);
   else {
@@ -114,7 +114,7 @@ async function loadFamily() {
     packSize = j.size; voiceSet = new Set(packsOf.keys()); familyMsg = '';
     family = j; applyFamily(); dropOldPacks();
   } catch (e) { familyMsg = e.message === 'code' ? 'Ce lien n\'ouvre pas les listes de la famille : redemande-le.' : 'Les listes et les sons arriveront dès que tu seras en ligne.'; }
-  if (!session && !learn && !game && !gram && !['new', 'word', 'edit'].includes(view.name)) render();
+  if (!busy() && !['new', 'word', 'edit'].includes(view.name)) render();
 }
 window.addEventListener('online', loadFamily);
 async function openPack(n) {
@@ -270,11 +270,22 @@ function restore(j) {
   const m = obj(s.meta), num = (v, d) => Number.isFinite(v) ? v : d;
   for (const [id, p] of Object.entries(obj(s.prog))) if (ID.test(id) && p) n.prog[id] = { box: num(p.box, 0), due: p.due ? str(p.due) : null, reviews: num(p.reviews, 0), correct: num(p.correct, 0), lapses: num(p.lapses, 0), last: p.last ? str(p.last) : null, deck: str(p.deck) };
   for (const [k, g] of Object.entries(obj(s.grammar))) if (g) n.grammar[k] = { seen: num(g.seen, 0), correct: num(g.correct, 0), lastOK: !!g.lastOK, last: str(g.last) };
+  n.program = cleanProgram(s.program);
   n.log = {};
   for (const [k, d] of Object.entries(obj(s.log))) if (/^\d{4}-\d\d-\d\d$/.test(k)) n.log[k] = { done: num(obj(d).done, 0), acts: num(obj(d).acts, 0), by: Object.fromEntries(Object.entries(obj(obj(d).by)).filter(([i, v]) => ID.test(i) && Number.isFinite(v))) };
   n.meta = { goal: Math.min(200, Math.max(5, num(m.goal, 20))), companion: str(m.companion) || 'illustration', theme: THEMES[m.theme] ? m.theme : 'lofoten' };
   n.started = true; n.family = s.family === FAMILY ? FAMILY : s.family ? true : S.family; n.saved = dayKey();
   S = n; refreshMeta(); saveState(); toast('Sauvegarde reprise'); applyFamily(); go({ name: 'home' });
+}
+
+/** Le programme d'une sauvegarde : seulement les champs connus, vérifiés un à un. La séance du jour est recalculée. */
+function cleanProgram(p) {
+  p = obj(p); const day = k => /^\d{4}-\d\d-\d\d$/.test(k), ids = l => Array.isArray(l) ? l.filter(x => ID.test(x)) : [], n = v => Number.isFinite(v) ? v : 0;
+  if (!ID.test(p.id) || !day(p.start) || !day(p.end) || p.gone) return null;
+  return { id: p.id, decks: ids(p.decks), lessons: ids(p.lessons).filter(lessonOf), start: p.start, end: p.end, days: [1, 2, 3, 4, 5, 6, 7].filter(d => Array.isArray(p.days) && p.days.includes(d)), rate: n(p.rate),
+    created: str(p.created), updated: str(p.updated), today: null, test: null,
+    log: Object.fromEntries(Object.entries(obj(p.log)).filter(([k, l]) => day(k) && l).map(([k, l]) => [k, { w: n(l.w), r: n(l.r), g: n(l.g), full: !!l.full }])),
+    series: Object.fromEntries(Object.entries(obj(p.series)).filter(([k, v]) => /^[a-z-]+\|(easy|medium|hard)\|[012]$/.test(k) && Number.isFinite(v))) };
 }
 
 // ───────── Pages : accueil et listes de base, sans ce qui parlait du Mac
