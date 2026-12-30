@@ -254,7 +254,7 @@ async function readFiles(input) {
   }
   if (added.length) { flatten(); saveState(); }
   toast(added.length ? `${plural(added.length, 'liste ajoutée', 'listes ajoutées')}${failed ? `, ${plural(failed, 'fichier non reconnu', 'fichiers non reconnus')}` : ''}` : 'Fichier non reconnu');
-  if (added.length) { showAll = true; go(added.length === 1 ? { name: 'deck', id: added[0].id } : { name: 'home' }); }
+  if (added.length) { listTab = 'all'; go(added.length === 1 ? { name: 'deck', id: added[0].id } : { name: 'vocab' }); }
 }
 const ID = /^[A-Za-z0-9-]{1,64}$/, obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 function restore(j) {
