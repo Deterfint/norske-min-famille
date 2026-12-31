@@ -6,7 +6,10 @@ const CODE = KEY;   // code famille, lu dans le lien (#k=…) : il ouvre les lis
 KEY = 'local';
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 S.log = S.log || {};      // jour → { done, acts, by: { liste: séances } }
+S.badges = S.badges || newBook();   // badges : ce que le journal ne dit pas, et les niveaux déjà annoncés
 S.meta = Object.assign({ goal: 20, companion: 'illustration', theme: 'lofoten' }, S.meta);
+
+function newBook() { return { perfect: 0, games: 0, programs: [], lv: {} }; }
 
 // ───────── Plus de serveur : les réponses sont rangées aussitôt dans le journal
 sync = async () => {};
@@ -16,6 +19,9 @@ flushSoon = () => {
     if (kind !== 'event') continue;
     const d = S.log[e.day] = S.log[e.day] || { done: 0, acts: 0, by: {} };
     d.done += e.reviewed;
+    const b = S.badges;
+    b.perfect += e.perfect || 0; b.games += e.game || 0;
+    for (const k in e.seen) b.lv[k] = Math.max(b.lv[k] || 0, e.seen[k]);
     if (e.act) { d.acts++; if (e.deck) d.by[e.deck] = (d.by[e.deck] || 0) + 1; }
   }
   OUT = [];
@@ -25,6 +31,22 @@ flushSoon = () => {
 function refreshMeta() {
   const t = dayKey(), d = S.log[t] || { done: 0, acts: 0, by: {} };
   Object.assign(S.meta, { day: t, done: d.done, acts: d.acts, timesToday: d.by, streak: streak() });
+  const p = S.program, b = S.badges;
+  if (p && !p.gone && p.test && p.test.done && !b.programs.includes(p.id)) b.programs.push(p.id);
+  S.meta.badges = { v: logBadges(), lv: b.lv, prog: b.programs };
+}
+/** Les compteurs des badges, tirés du journal (sur le Mac : App/Badges.swift). Le reste est calculé dans badges.js. */
+function logBadges() {
+  const days = Object.keys(S.log).filter(k => S.log[k].done > 0 || S.log[k].acts > 0).sort(), times = {};
+  let run = 0, best = 0, back = 0;
+  days.forEach((k, i) => {
+    const gap = i ? dayGap(days[i - 1], k) : 0;
+    if (gap >= PAUSE_DAYS) back = 1;
+    run = gap === 1 ? run + 1 : 1; best = Math.max(best, run);
+    for (const [id, n] of Object.entries(S.log[k].by)) times[id] = (times[id] || 0) + n;
+  });
+  return { ild: best, ravn: back, sol: days.filter(k => S.log[k].done >= S.meta.goal).length, roer: Math.max(0, ...Object.values(times)),
+    bue: S.badges.perfect, horn: S.badges.games, hjelm: S.badges.programs.length };
 }
 /** Jours travaillés d'affilée ; aujourd'hui ne casse pas la série tant qu'il n'est pas fini. */
 function streak() {
@@ -274,6 +296,10 @@ function restore(j) {
   n.log = {};
   for (const [k, d] of Object.entries(obj(s.log))) if (/^\d{4}-\d\d-\d\d$/.test(k)) n.log[k] = { done: num(obj(d).done, 0), acts: num(obj(d).acts, 0), by: Object.fromEntries(Object.entries(obj(obj(d).by)).filter(([i, v]) => ID.test(i) && Number.isFinite(v))) };
   n.meta = { goal: Math.min(200, Math.max(5, num(m.goal, 20))), companion: str(m.companion) || 'illustration', theme: THEMES[m.theme] ? m.theme : 'lofoten' };
+  const b = obj(s.badges), lv = obj(b.lv);
+  n.badges = { perfect: num(b.perfect, 0), games: num(b.games, 0), programs: Array.isArray(b.programs) ? b.programs.filter(x => ID.test(x)) : [],
+    lv: Object.fromEntries(BADGES.filter(x => Number.isInteger(lv[x.k])).map(x => [x.k, Math.max(0, Math.min(x.t.length, lv[x.k]))])) };
+  localStorage.removeItem('nmf.badges');
   n.started = true; n.family = s.family === FAMILY ? FAMILY : s.family ? true : S.family; n.saved = dayKey();
   S = n; refreshMeta(); saveState(); toast('Sauvegarde reprise'); applyFamily(); go({ name: 'home' });
 }
